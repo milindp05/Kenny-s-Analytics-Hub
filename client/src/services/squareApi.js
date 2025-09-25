@@ -56,6 +56,14 @@ class SquareAPIService {
       recentTransactions: this.generateRecentTransactions(),
       hourlyData: this.generateHourlyData(days),
       dailyData: this.generateDailyData(days),
+      laborCosts: {
+        total: Math.round(2450 * multiplier),
+        change: this.getRandomChange(),
+        trend: "up",
+        percentage: Math.round((Math.random() * 5 + 15) * 10) / 10, // 15-20%
+        totalHours: Math.round(156 * multiplier),
+        averageRate: Math.round((Math.random() * 3 + 14) * 100) / 100, // $14-17
+      },
     }
   }
 

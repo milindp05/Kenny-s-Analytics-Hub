@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { DollarSign, ShoppingCart, Users, TrendingUp, RefreshCw, AlertCircle, Instagram } from "lucide-react"
+import { DollarSign, ShoppingCart, Users, TrendingUp, RefreshCw, AlertCircle, Instagram, Clock } from "lucide-react"
 import { useSquareData } from "../../hooks/useSquareData"
 import { useInstagramData } from "../../hooks/useInstagramData"
 import KPICard from "../KPICard"
@@ -86,6 +86,18 @@ export default function Overview() {
     },
   ]
 
+  const additionalKpis = [
+    {
+      title: "Labor Costs",
+      value: `$${squareData?.laborCosts?.total?.toLocaleString() || 0}`,
+      change: squareData?.laborCosts?.change || "+0%",
+      trend: squareData?.laborCosts?.trend || "up",
+      icon: Clock,
+      color: "info",
+      subtitle: `${squareData?.laborCosts?.percentage || 0}% of revenue`,
+    },
+  ]
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -115,8 +127,11 @@ export default function Overview() {
         ))}
       </div>
 
-      {/* Additional KPI Row with Instagram */}
+      {/* Additional KPI Row with Labor Costs and Instagram */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+        {additionalKpis.map((kpi, index) => (
+          <KPICard key={`additional-${index}`} {...kpi} />
+        ))}
         <div className="card p-6">
           <div className="flex items-center justify-between">
             <div>

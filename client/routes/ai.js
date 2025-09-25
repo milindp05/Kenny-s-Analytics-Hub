@@ -135,9 +135,18 @@ function createSystemPrompt(context) {
     }
     
     // Top performing items
-    if (data.topMenuItems?.length > 0) {
+    if (data.topItems?.length > 0) {
       prompt += `\n\nTOP PERFORMING ITEMS:
-${data.topMenuItems.slice(0, 5).map((item, i) => `${i + 1}. ${item.name}: ${item.quantity || 0} orders, $${item.revenue || 0} revenue`).join('\n')}`
+${data.topItems.slice(0, 5).map((item, i) => `${i + 1}. ${item.name}: ${item.orders || 0} orders, $${item.revenue || 0} revenue`).join('\n')}`
+    }
+    
+    // Labor costs data
+    if (data.laborCosts) {
+      prompt += `\n\nLABOR COSTS:
+- Total Labor Cost: $${data.laborCosts.total || 0}
+- Total Hours: ${data.laborCosts.totalHours || 0} hours
+- Average Hourly Rate: $${data.laborCosts.averageRate || 0}
+- Labor Cost Percentage: ${data.laborCosts.percentage || 0}% of revenue`
     }
     
     // Location and time context
@@ -146,12 +155,6 @@ ${data.topMenuItems.slice(0, 5).map((item, i) => `${i + 1}. ${item.name}: ${item
 - Date Range: ${data.dateRange?.start} to ${data.dateRange?.end}`
   }
   
-  if (context?.instagramData) {
-    const data = context.instagramData
-    prompt += `\n\nSOCIAL MEDIA DATA:
-- Instagram Followers: ${data.followers || 'N/A'}
-- Engagement Rate: ${data.engagement?.rate || 'N/A'}%`
-  }
   
   prompt += `\n\nIMPORTANT INSTRUCTIONS:
 1. You have access to COMPLETE Square POS data including all orders, revenue, customers, and menu performance
@@ -185,26 +188,27 @@ function generateContextualResponse(message, context) {
     return "To improve order volume, focus on customer experience, implement a loyalty program, and optimize your menu for popular items. Consider delivery partnerships and social media marketing."
   }
   
-  // Social media queries
-  if (lowerMessage.includes("instagram") || lowerMessage.includes("social")) {
-    if (context?.instagramData) {
-      const instagram = context.instagramData
-      return `Your Instagram has ${instagram.followers} followers with ${instagram.engagement?.rate}% engagement rate. ${instagram.engagement?.rate > 3 ? 'Excellent engagement!' : 'Consider improving content quality.'} Post high-quality food photos during peak hours (6-8 PM) and use trending food hashtags.`
+  
+  // Labor costs queries
+  if (lowerMessage.includes("labor") || lowerMessage.includes("cost") || lowerMessage.includes("payroll") || lowerMessage.includes("staff")) {
+    if (context?.squareData?.laborCosts) {
+      const labor = context.squareData.laborCosts
+      return `Your labor costs are $${labor.total} (${labor.percentage}% of revenue) with ${labor.totalHours} total hours at an average rate of $${labor.averageRate}/hour. ${labor.percentage > 20 ? 'Consider optimizing staff scheduling or cross-training employees to reduce labor costs.' : 'Your labor costs are well-managed!'} Focus on scheduling efficiency and employee productivity.`
     }
-    return "For Instagram success: Post high-quality food photos, use trending hashtags, engage with followers, post during peak hours (6-8 PM), and showcase behind-the-scenes content."
+    return "To optimize labor costs: analyze peak hours for staffing, implement cross-training, use scheduling software, and monitor labor cost percentage (aim for 15-20% of revenue)."
   }
   
   // Menu optimization
   if (lowerMessage.includes("menu") || lowerMessage.includes("food") || lowerMessage.includes("item")) {
     if (context?.squareData?.topItems?.length > 0) {
       const topItem = context.squareData.topItems[0]
-      return `Your ${topItem.name} is your top performer! Consider creating variations or combo deals around this item. Analyze slow-moving items and either improve them or replace them with customer favorites.`
+      return `Your ${topItem.name} is your top performer with ${topItem.orders} orders and $${topItem.revenue} in revenue! Consider creating variations or combo deals around this item. Analyze slow-moving items and either improve them or replace them with customer favorites.`
     }
     return "Analyze your menu performance data to identify top and bottom performers. Create combo deals around popular items, consider seasonal specials, and optimize pricing for maximum profitability."
   }
   
   // General/default response
-  return "I can help you analyze your restaurant's performance! Ask me about revenue trends, customer insights, menu optimization, or social media strategy. I have access to your Square POS and Instagram data to provide specific recommendations."
+  return "I can help you analyze your restaurant's performance! Ask me about revenue trends, customer insights, menu optimization, or operational strategies. I have access to your Square POS data to provide specific recommendations."
 }
 
 // Get AI insights
@@ -217,13 +221,6 @@ router.get("/insights", async (req, res) => {
         message: "Your lunch hours (11 AM - 2 PM) show 35% higher order values. Consider expanding lunch menu options and promoting lunch specials.",
         priority: "high",
         action: "Create lunch promotion campaign",
-      },
-      {
-        type: "social",
-        title: "Instagram Engagement Growth",
-        message: "Food close-up posts receive 40% more engagement than wide shots. Invest in better food photography to boost your social media reach.",
-        priority: "medium",
-        action: "Improve food photography",
       },
       {
         type: "customer",

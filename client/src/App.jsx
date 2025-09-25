@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from "r
 import { createContext, useContext, useState, useEffect } from "react"
 import { ChefHat, Bot } from "lucide-react"
 import aiChatService from "./services/aiChatService"
+import LaborCosts from "./components/LaborCosts"
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   LineChart, Line, PieChart, Pie, Cell, AreaChart, Area, RadialBarChart, RadialBar
@@ -128,6 +129,7 @@ function DashboardPage() {
 
   const [monthlyTrends, setMonthlyTrends] = useState([])
   const [customerAnalytics, setCustomerAnalytics] = useState([])
+  const [laborData, setLaborData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [selectedLocation, setSelectedLocation] = useState("LNBR73NZB7NGD") // Default: Lawrence
@@ -140,6 +142,27 @@ function DashboardPage() {
     const d = new Date()
     return d.toISOString().slice(0, 10)
   })
+  
+  // Temporary state for date inputs (before confirmation)
+  const [tempStartDate, setTempStartDate] = useState(startDate)
+  const [tempEndDate, setTempEndDate] = useState(endDate)
+  
+  // Functions to handle date confirmation
+  const confirmDateRange = () => {
+    setStartDate(tempStartDate)
+    setEndDate(tempEndDate)
+  }
+  
+  const cancelDateRange = () => {
+    setTempStartDate(startDate)
+    setTempEndDate(endDate)
+  }
+  
+  // Sync temporary dates when actual dates change
+  useEffect(() => {
+    setTempStartDate(startDate)
+    setTempEndDate(endDate)
+  }, [startDate, endDate])
   const [totalOrdersCount, setTotalOrdersCount] = useState(0)
   const [activeSection, setActiveSection] = useState("dashboard") // "dashboard", "instagram", "settings"
   const [expandedOrders, setExpandedOrders] = useState(new Set())
@@ -222,6 +245,13 @@ function DashboardPage() {
       const customerData = await customerResponse.json()
       console.log('Customer Analytics Response:', customerData)
       
+      // Fetch labor costs
+      const laborResponse = await fetch(
+        `http://localhost:5000/api/square/labor?locationId=${selectedLocation}&startDate=${startDate}&endDate=${endDate}`
+      )
+      const laborData = await laborResponse.json()
+      console.log('Labor Costs Response:', laborData)
+      
       if (kpiData.success) setKpis(kpiData.data)
       if (ordersData.success) {
         setOrders(ordersData.data)
@@ -239,27 +269,63 @@ function DashboardPage() {
         generateMockCustomerAnalytics()
       }
       
-      generateMockAnalytics()
+      if (laborData.success) {
+        if (laborData.data) {
+          setLaborData(laborData.data)
+        } else {
+          console.log('No real labor data available from Square API')
+          setLaborData(null)
+        }
+      } else {
+        console.log('Labor Costs API call failed')
+        setLaborData(null)
+      }
+      
+      fetchAnalytics()
     } catch (error) {
       console.error('Error fetching Square data:', error)
       setError('Failed to load Square data. Check your API configuration.')
       // Create sample data if API fails
       generateTopSellingMeals([])
       generateMockCustomerAnalytics()
+      // No labor data available
+      setLaborData(null)
     } finally {
       setLoading(false)
     }
   }
 
-  const generateMockAnalytics = () => {
-    // Daily revenue for last 30 days
-    const revenue = Array.from({ length: 30 }, (_, i) => ({
-      date: new Date(Date.now() - (29 - i) * 24 * 60 * 60 * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-      revenue: Math.floor(Math.random() * 3000) + 1500,
-      orders: Math.floor(Math.random() * 80) + 40,
-      customers: Math.floor(Math.random() * 60) + 30
-    }))
-    setRevenueData(revenue)
+  const fetchAnalytics = async () => {
+    // Fetch real revenue analytics from Square API
+    try {
+      console.log('Fetching revenue analytics for period:', { startDate, endDate, selectedLocation })
+      const revenueResponse = await fetch(
+        `http://localhost:5000/api/square/analytics/revenue?locationId=${selectedLocation}&startDate=${startDate}&endDate=${endDate}`
+      )
+      const revenueResult = await revenueResponse.json()
+      
+      console.log('Revenue analytics response:', revenueResult)
+      
+      if (revenueResult.success && revenueResult.data && revenueResult.data.length > 0) {
+        // Use real Square revenue data - keep original date format for chart
+        const formattedData = revenueResult.data.map(day => ({
+          date: day.date, // Keep original YYYY-MM-DD format
+          revenue: day.revenue,
+          orders: day.orders,
+          customers: day.customers || 0
+        }))
+        setRevenueData(formattedData)
+        console.log('Using real Square revenue analytics data, chart data points:', formattedData.length)
+        console.log('Sample chart data:', formattedData.slice(0, 3))
+      } else {
+        // No real data available, show empty chart
+        setRevenueData([])
+        console.log('No revenue analytics data available from Square API')
+      }
+    } catch (error) {
+      console.error('Failed to fetch revenue analytics:', error)
+      setRevenueData([])
+    }
 
     // Sales by hour
     const hourlyData = Array.from({ length: 24 }, (_, i) => ({
@@ -645,20 +711,32 @@ function DashboardPage() {
                 <label className="text-sm font-semibold text-gray-700">Date Range:</label>
                 <input
                   type="date"
-                  value={startDate}
-                  max={endDate}
-                  onChange={e => setStartDate(e.target.value)}
+                  value={tempStartDate}
+                  max={tempEndDate}
+                  onChange={e => setTempStartDate(e.target.value)}
                   className="bg-white border border-gray-300 rounded-lg text-gray-900 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
                 />
                 <span className="text-gray-500 font-medium">to</span>
                 <input
                   type="date"
-                  value={endDate}
-                  min={startDate}
+                  value={tempEndDate}
+                  min={tempStartDate}
                   max={new Date().toISOString().slice(0, 10)}
-                  onChange={e => setEndDate(e.target.value)}
+                  onChange={e => setTempEndDate(e.target.value)}
                   className="bg-white border border-gray-300 rounded-lg text-gray-900 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
                 />
+                <button
+                  onClick={confirmDateRange}
+                  className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors font-semibold text-sm"
+                >
+                  ✓ Apply
+                </button>
+                <button
+                  onClick={cancelDateRange}
+                  className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors font-semibold text-sm"
+                >
+                  ✕ Cancel
+                </button>
               </div>
             </div>
             
@@ -683,9 +761,9 @@ function DashboardPage() {
           )}
 
           {/* KPI Cards Row */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6 justify-items-center">
             {/* Revenue */}
-            <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow">
+            <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow w-full min-h-[140px] flex items-center justify-center">
               <div className="text-center">
                 <h3 className="text-sm font-bold text-gray-600 mb-2 tracking-wide">REVENUE</h3>
                 <p className="text-2xl font-bold text-gray-900 mb-1 font-['Poppins']">
@@ -695,7 +773,7 @@ function DashboardPage() {
             </div>
 
             {/* Orders */}
-            <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow">
+            <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow w-full min-h-[140px] flex items-center justify-center">
               <div className="text-center">
                 <h3 className="text-sm font-bold text-gray-600 mb-2 tracking-wide">ORDERS</h3>
                 <p className="text-2xl font-bold text-gray-900 mb-1 font-['Poppins']">
@@ -706,7 +784,7 @@ function DashboardPage() {
             </div>
 
             {/* AOV */}
-            <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow">
+            <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow w-full min-h-[140px] flex items-center justify-center">
               <div className="text-center">
                 <h3 className="text-sm font-bold text-gray-600 mb-2 tracking-wide">AOV</h3>
                 <p className="text-2xl font-bold text-gray-900 mb-1 font-['Poppins']">
@@ -716,27 +794,100 @@ function DashboardPage() {
               </div>
             </div>
 
-            {/* New Customers */}
-            <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow">
-              <div className="text-center">
-                <h3 className="text-sm font-bold text-gray-600 mb-2 tracking-wide">NEW CUSTOMERS</h3>
-                <p className="text-2xl font-bold text-gray-900 mb-1 font-['Poppins']">
+            {/* Total Customers */}
+            <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow w-full min-h-[180px] flex items-center justify-center">
+              <div className="text-center w-full">
+                <h3 className="text-sm font-bold text-gray-600 mb-3 tracking-wide">TOTAL CUSTOMERS</h3>
+                <p className="text-2xl font-bold text-gray-900 mb-4 font-['Poppins']">
                   {kpis ? kpis.customers.current.toLocaleString() : '272'}
                 </p>
+                
+                {/* Customer Breakdown Bar */}
+                <div className="w-full bg-gray-200 rounded-full h-3 mb-4 mx-auto">
+                  <div className="flex h-3 rounded-full overflow-hidden">
+                    <div 
+                      className="bg-green-500 transition-all duration-500"
+                      style={{ 
+                        width: `${(() => {
+                          const returningRate = kpis?.returningCustomerRate?.current || 63.2;
+                          return returningRate;
+                        })()}%` 
+                      }}
+                    ></div>
+                    <div 
+                      className="bg-blue-500 transition-all duration-500"
+                      style={{ 
+                        width: `${(() => {
+                          const returningRate = kpis?.returningCustomerRate?.current || 63.2;
+                          return 100 - returningRate;
+                        })()}%` 
+                      }}
+                    ></div>
+                  </div>
+                </div>
+                
+                {/* Customer Type Breakdown */}
+                <div className="grid grid-cols-2 gap-4 text-xs mb-2">
+                  <div className="flex flex-col items-center space-y-1">
+                    <div className="flex items-center space-x-1">
+                      <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                      <span className="text-gray-500 font-medium">Returning</span>
+                    </div>
+                    <span className="text-gray-900 font-semibold">
+                      {(() => {
+                        const total = kpis?.customers?.current || 272;
+                        const returningRate = kpis?.returningCustomerRate?.current || 63.2;
+                        const returningCustomers = Math.round(total * returningRate / 100);
+                        return `${returningCustomers} (${returningRate.toFixed(1)}%)`;
+                      })()}
+                    </span>
+                  </div>
+                  <div className="flex flex-col items-center space-y-1">
+                    <div className="flex items-center space-x-1">
+                      <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                      <span className="text-gray-500 font-medium">New</span>
+                    </div>
+                    <span className="text-gray-900 font-semibold">
+                      {(() => {
+                        const total = kpis?.customers?.current || 272;
+                        const returningRate = kpis?.returningCustomerRate?.current || 63.2;
+                        const newCustomers = Math.round(total * (100 - returningRate) / 100);
+                        return `${newCustomers} (${(100 - returningRate).toFixed(1)}%)`;
+                      })()}
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Returning % */}
-            <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow">
+
+            {/* Labor Costs */}
+            <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow w-full min-h-[140px] flex items-center justify-center">
               <div className="text-center">
-                <h3 className="text-sm font-bold text-gray-600 mb-2 tracking-wide">RETURNING %</h3>
-                <p className="text-2xl font-bold text-gray-900 mb-1 font-['Poppins']">
-                  {kpis ? `${kpis.returningCustomerRate?.current || 0}%` : '63.2%'}
-                </p>
-                <p className="text-xs text-gray-500 font-medium">Cohort</p>
+                <div className="flex items-center justify-center space-x-1 mb-2">
+                  <h3 className="text-sm font-bold text-gray-600 tracking-wide">LABOR COSTS</h3>
+                </div>
+                {laborData ? (
+                  <>
+                    <p className="text-2xl font-bold text-gray-900 mb-1 font-['Poppins']">
+                      {formatCurrency(laborData.current || 0)}
+                    </p>
+                    <p className="text-xs text-gray-500 font-medium">
+                      {`${laborData.totalHours || 0}h worked`}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-lg text-gray-400 mb-1 font-['Poppins']">
+                      No Data
+                    </p>
+                    <p className="text-xs text-gray-400 font-medium">
+                      Configure Square Labor API
+                    </p>
+                  </>
+                )}
               </div>
             </div>
-
 
           </div>
 
@@ -747,26 +898,69 @@ function DashboardPage() {
             <div className="space-y-8">
               {/* Sales Over Time Chart */}
               <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow">
-                <h3 className="text-xl font-bold text-gray-900 mb-6 font-['Poppins']">Sales Over Time</h3>
-                <ResponsiveContainer width="100%" height={300}>
-                  <LineChart data={revenueData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                    <XAxis dataKey="date" stroke="#6B7280" />
-                    <YAxis stroke="#6B7280" />
-                    <Tooltip 
-                      contentStyle={{ 
-                        backgroundColor: 'white', 
-                        border: '1px solid #E5E7EB', 
-                        borderRadius: '8px',
-                        boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)',
-                        fontFamily: 'Inter'
-                      }} 
-                    />
-                    <Legend />
-                    <Line type="monotone" dataKey="orders" stroke="#EC4899" strokeWidth={2} dot={{ r: 4 }} />
-                    <Line type="monotone" dataKey="revenue" stroke="#8B5CF6" strokeWidth={3} dot={{ r: 4 }} />
-                  </LineChart>
-                </ResponsiveContainer>
+                <h3 className="text-xl font-bold text-gray-900 mb-6 font-['Poppins']">
+                  Sales Over Time
+                  <span className="text-sm text-gray-500 font-normal ml-2">
+                    ({new Date(startDate).toLocaleDateString()} - {new Date(endDate).toLocaleDateString()})
+                  </span>
+                </h3>
+                {revenueData && revenueData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height={300}>
+                    <LineChart data={revenueData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                      <XAxis 
+                        dataKey="date" 
+                        stroke="#6B7280"
+                        tickFormatter={(value) => {
+                          const date = new Date(value)
+                          return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                        }}
+                      />
+                      <YAxis stroke="#6B7280" />
+                      <Tooltip 
+                        contentStyle={{ 
+                          backgroundColor: 'white', 
+                          border: '1px solid #E5E7EB', 
+                          borderRadius: '8px',
+                          boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)',
+                          fontFamily: 'Inter'
+                        }}
+                        formatter={(value, name) => {
+                          if (name === 'revenue') {
+                            return [`$${value.toFixed(2)}`, 'Revenue']
+                          }
+                          if (name === 'orders') {
+                            return [value, 'Orders']
+                          }
+                          return [value, name]
+                        }}
+                        labelFormatter={(label) => {
+                          const date = new Date(label)
+                          return `Date: ${date.toLocaleDateString('en-US', { 
+                            weekday: 'long',
+                            year: 'numeric', 
+                            month: 'long', 
+                            day: 'numeric' 
+                          })}`
+                        }}
+                      />
+                      <Legend />
+                      <Line type="monotone" dataKey="orders" stroke="#EC4899" strokeWidth={2} dot={{ r: 4 }} />
+                      <Line type="monotone" dataKey="revenue" stroke="#8B5CF6" strokeWidth={3} dot={{ r: 4 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="flex items-center justify-center h-[300px] text-gray-500">
+                    <div className="text-center">
+                      <div className="text-4xl mb-4">📊</div>
+                      <p className="text-lg font-medium">No Sales Data</p>
+                      <p className="text-sm">No orders found for the selected period</p>
+                      <p className="text-xs text-gray-400 mt-2">
+                        {new Date(startDate).toLocaleDateString()} - {new Date(endDate).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* New vs Returning Customers */}
@@ -801,6 +995,14 @@ function DashboardPage() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+
+              {/* Labor Costs Detail */}
+              <LaborCosts 
+                selectedLocation={selectedLocation}
+                startDate={startDate}
+                endDate={endDate}
+                revenue={kpis?.revenue?.current || 0}
+              />
 
               {/* Top-Selling Meals */}
               <div key={`top-meals-${startDate}-${endDate}`} className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md transition-shadow">
